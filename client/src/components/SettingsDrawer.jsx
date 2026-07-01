@@ -60,6 +60,12 @@ export default function SettingsDrawer({ open, profile, onClose, onChange }) {
     onChange({ ...profile, settings: { ...profile.settings, [key]: value } });
   };
 
+  const llm = profile.llm || { provider: 'anthropic', apiKey: '', model: '' };
+  const setLLM = (key, value) => {
+    onChange({ ...profile, llm: { ...llm, [key]: value } });
+  };
+  const modelPlaceholder = llm.provider === 'openai' ? 'gpt-4o' : 'claude-opus-4-8';
+
   if (!open) return null;
 
   return (
@@ -89,6 +95,45 @@ export default function SettingsDrawer({ open, profile, onClose, onChange }) {
           </select>
           <span className="mt-1 block text-xs text-slate-500">Availability differs by country.</span>
         </label>
+
+        {/* AI (optional, BYO key) */}
+        <div className="mb-4 rounded-lg border border-couch-border bg-couch-card p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-sm font-medium text-slate-300">AI understanding</span>
+            <span className="text-xs text-slate-500">optional</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={llm.provider}
+              onChange={(e) => setLLM('provider', e.target.value)}
+              className="rounded-lg border border-couch-border bg-couch-surface px-2 py-2 text-sm outline-none focus:border-couch-accent/60"
+            >
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="openai">OpenAI (GPT)</option>
+            </select>
+            <input
+              value={llm.model}
+              onChange={(e) => setLLM('model', e.target.value)}
+              placeholder={modelPlaceholder}
+              className="rounded-lg border border-couch-border bg-couch-surface px-2 py-2 text-sm outline-none placeholder:text-slate-600 focus:border-couch-accent/60"
+            />
+          </div>
+
+          <input
+            type="password"
+            value={llm.apiKey}
+            onChange={(e) => setLLM('apiKey', e.target.value)}
+            placeholder="API key"
+            autoComplete="off"
+            className="mt-2 w-full rounded-lg border border-couch-border bg-couch-surface px-3 py-2 text-sm outline-none placeholder:text-slate-600 focus:border-couch-accent/60"
+          />
+
+          <p className="mt-1 text-xs text-slate-500">
+            Stored only in this browser. Powers smarter prompt understanding and a “why this fits” line
+            on each top pick. Leave blank to use the built-in keyword parser.
+          </p>
+        </div>
 
         {/* Toggles */}
         <div className="mb-4 space-y-2">

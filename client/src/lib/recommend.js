@@ -1,11 +1,14 @@
 import { parsePrompt } from './parsePrompt.js';
-import { discover, fetchWatchBatch } from './api.js';
+import { discover, fetchWatchBatch, llmParse, llmBlurbs } from './api.js';
 import { blacklistKeys, interactionKey } from './storage.js';
+import { titleOf, yearOf } from './format.js';
 
 // Orchestrates one recommendation request end to end:
 //   prompt → filters → TMDB discover → blacklist filter → Top 3 + Bonus 10 → availability.
-// Phase 2 will slot an LLM in front of parsePrompt and a taste-vector rerank
-// between the blacklist filter and the split; the seams are intentional.
+// Phase 2: when a BYO LLM key is configured, the prompt is parsed by the LLM and
+// the Top picks get "why this fits" blurbs. The deterministic parser is the
+// fallback whenever there's no key or a call fails. A taste-vector rerank still
+// slots in between the blacklist filter and the split (seam marked below).
 
 const TOP_COUNT = 3;
 const BONUS_COUNT = 10;
@@ -15,10 +18,24 @@ const BONUS_COUNT = 10;
  * @param {string} args.prompt
  * @param {object} args.profile
  * @param {Record<string, any>} args.interactions
- * @returns {Promise<{ query:object, top:any[], bonus:any[], availability:Record<number,any> }>}
+ * @returns {Promise<{ query:object, top:any[], bonus:any[], availability:Record<number,any>, blurbs:Record<number,string> }>}
  */
 export async function recommend({ prompt, profile, interactions }) {
-  const query = parsePrompt(prompt);
+  const llm = profile.llm || {};
+  const useLLM = Boolean(llm.apiKey);
+
+  // Prompt → filters: LLM when a key is configured, else the deterministic parser.
+  let query;
+  if (useLLM) {
+    try {
+      query = await llmParse({ provider: llm.provider, apiKey: llm.apiKey, model: llm.model, prompt });
+    } catch {
+      query = parsePrompt(prompt); // graceful fallback — the app still works
+    }
+  } else {
+    query = parsePrompt(prompt);
+  }
+
   const type = profile.settings.contentTypes.includes('movie') ? 'movie' : 'tv';
 
   // Pull two pages so there's enough to survive the blacklist filter and still
@@ -56,12 +73,27 @@ export async function recommend({ prompt, profile, interactions }) {
   const top = visible.slice(0, TOP_COUNT);
   const bonus = visible.slice(TOP_COUNT, TOP_COUNT + BONUS_COUNT);
 
-  // Fetch availability badges only for what we'll actually render.
+  // Fetch availability badges + "why this fits" blurbs in parallel — availability
+  // for everything rendered, blurbs only for the Top picks (and only with a key).
   const ids = [...top, ...bonus].map((t) => t.id);
-  let availability = {};
-  if (ids.length) {
-    availability = await fetchWatchBatch(type, ids, profile.region).catch(() => ({}));
-  }
 
-  return { query, top, bonus, availability, mediaType: type };
+  const [availability, blurbs] = await Promise.all([
+    ids.length ? fetchWatchBatch(type, ids, profile.region).catch(() => ({})) : {},
+    useLLM && top.length
+      ? llmBlurbs({
+          provider: llm.provider,
+          apiKey: llm.apiKey,
+          model: llm.model,
+          prompt,
+          titles: top.map((t) => ({
+            id: t.id,
+            title: titleOf(t),
+            year: yearOf(t),
+            overview: t.overview,
+          })),
+        }).catch(() => ({}))
+      : {},
+  ]);
+
+  return { query, top, bonus, availability, blurbs, mediaType: type };
 }

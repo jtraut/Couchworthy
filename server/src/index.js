@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { tmdb, hasCredentials } from './tmdb.js';
+import { parsePromptLLM, writeBlurbsLLM } from './llm.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -160,6 +161,30 @@ app.post(
     );
 
     res.json(Object.fromEntries(entries));
+  }),
+);
+
+// ---- LLM relay (BYO key) --------------------------------------------------
+// The API key rides in the request body from the client and is used only to make
+// this one provider call — nothing is stored server-side (Couchworthy-spec.md §2).
+
+// POST /api/llm/parse  { provider, apiKey, model, prompt } → structured filters
+app.post(
+  '/api/llm/parse',
+  wrap(async (req, res) => {
+    const { provider, apiKey, model, prompt } = req.body || {};
+    const query = await parsePromptLLM({ provider, apiKey, model, prompt: prompt || '' });
+    res.json(query);
+  }),
+);
+
+// POST /api/llm/blurbs  { provider, apiKey, model, prompt, titles } → { [id]: reason }
+app.post(
+  '/api/llm/blurbs',
+  wrap(async (req, res) => {
+    const { provider, apiKey, model, prompt, titles } = req.body || {};
+    const blurbs = await writeBlurbsLLM({ provider, apiKey, model, prompt: prompt || '', titles: titles || [] });
+    res.json(blurbs);
   }),
 );
 

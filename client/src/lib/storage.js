@@ -13,6 +13,13 @@ const DEFAULT_PROFILE = {
     contentTypes: ['movie'],
     showRentBuy: false,
   },
+  // Bring-your-own LLM key (Phase 2). Stored client-side only; blank = use the
+  // deterministic keyword parser and skip "why this fits" blurbs.
+  llm: {
+    provider: 'anthropic', // 'anthropic' | 'openai'
+    apiKey: '',
+    model: '', // blank → provider default (server picks)
+  },
   tasteVector: {
     genres: {},
     keywords: {},
@@ -48,6 +55,7 @@ export function loadProfile() {
     ...structuredClone(DEFAULT_PROFILE),
     ...stored,
     settings: { ...DEFAULT_PROFILE.settings, ...(stored.settings || {}) },
+    llm: { ...DEFAULT_PROFILE.llm, ...(stored.llm || {}) },
     tasteVector: { ...DEFAULT_PROFILE.tasteVector, ...(stored.tasteVector || {}) },
   };
 }

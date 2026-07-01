@@ -70,3 +70,13 @@ export function fetchWatchBatch(type, ids, region) {
 export function fetchDetails(type, id) {
   return getJSON(`/api/details/${type}/${id}`);
 }
+
+// ---- LLM (BYO key, relayed through the proxy) -----------------------------
+
+export function llmParse({ provider, apiKey, model, prompt }) {
+  return postJSON('/api/llm/parse', { provider, apiKey, model, prompt });
+}
+
+export function llmBlurbs({ provider, apiKey, model, prompt, titles }) {
+  return postJSON('/api/llm/blurbs', { provider, apiKey, model, prompt, titles });
+}

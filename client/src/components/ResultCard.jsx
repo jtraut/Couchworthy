@@ -10,6 +10,7 @@ export default function ResultCard({
   onNotInterested,
   onSave,
   saved,
+  blurb,
   featured,
 }) {
   const poster = posterUrl(item.poster_path, featured ? 'w500' : 'w342');
@@ -43,6 +44,11 @@ export default function ResultCard({
           {rating && <p className="text-xs text-slate-500">★ {rating} TMDB</p>}
         </div>
 
+        {/* "Why this fits" (LLM) takes the spotlight on featured cards; the
+            overview stays as secondary context. */}
+        {featured && blurb && (
+          <p className="text-sm font-medium text-couch-accent">“{blurb}”</p>
+        )}
         {featured && item.overview && (
           <p className="line-clamp-3 text-sm text-slate-400">{item.overview}</p>
         )}
