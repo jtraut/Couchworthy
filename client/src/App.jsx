@@ -13,6 +13,7 @@ import {
   saveInteraction,
   removeInteraction,
   savedItems,
+  blacklistKeys,
   interactionKey,
 } from './lib/storage.js';
 
@@ -147,7 +148,12 @@ export default function App() {
     return new Set(saved.filter((r) => r.mediaType === mediaType).map((r) => r.titleId));
   }, [saved, result?.mediaType]);
 
-  const seenCount = useMemo(() => Object.keys(interactions).length, [interactions]);
+  // Only watched / not-interested titles are actually hidden from results —
+  // saved-for-later (watchlist) items still surface, so don't count them here.
+  const hiddenCount = useMemo(
+    () => blacklistKeys(interactions, profile.settings.includeWatched).size,
+    [interactions, profile.settings.includeWatched],
+  );
 
   return (
     <div className="min-h-screen">
@@ -213,7 +219,7 @@ export default function App() {
         {!result && !loading && (
           <p className="text-center text-sm text-slate-600">
             Describe a mood above and get a tight, watchable set of picks.
-            {seenCount > 0 && ` (${seenCount} titles hidden from your history.)`}
+            {hiddenCount > 0 && ` (${hiddenCount} seen / not-for-me titles hidden.)`}
           </p>
         )}
       </main>
