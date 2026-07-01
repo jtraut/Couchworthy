@@ -101,6 +101,31 @@ app.get(
   }),
 );
 
+// ---- Title details --------------------------------------------------------
+// GET /api/details/:type/:id — normalized detail, mainly for the runtime +
+// authoritative genres we snapshot onto a title when it's marked watched
+// (feeds the future profile-insights dashboard; see Couchworthy-spec.md §7).
+app.get(
+  '/api/details/:type/:id',
+  wrap(async (req, res) => {
+    const type = req.params.type === 'tv' ? 'tv' : 'movie';
+    const data = await tmdb(`/${type}/${req.params.id}`, { language: req.query.language || 'en-US' });
+    const runtime =
+      type === 'movie'
+        ? (data.runtime ?? null)
+        : (Array.isArray(data.episode_run_time) && data.episode_run_time.length
+            ? data.episode_run_time[0]
+            : null);
+    res.json({
+      id: data.id,
+      runtime,
+      genreIds: (data.genres || []).map((g) => g.id),
+      title: data.title || data.name || null,
+      year: (data.release_date || data.first_air_date || '').slice(0, 4) || null,
+    });
+  }),
+);
+
 // ---- Watch providers for specific titles ----------------------------------
 // GET /api/watch/:type/:id?region=US  → flatrate/rent/buy providers for one title
 app.get(

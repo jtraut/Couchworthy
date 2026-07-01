@@ -67,18 +67,38 @@ export function loadInteractions() {
   return read(INTERACTIONS_KEY, {});
 }
 
-export function saveInteraction({ titleId, mediaType, status, rating = null, source = 'recommended' }) {
+// Merges into any existing record so a follow-up call (e.g. saving runtime once
+// the detail fetch resolves) doesn't wipe fields set by the first call. Only
+// keys explicitly passed are overwritten; everything else is preserved.
+// genreIds/runtime/title are snapshotted here so the future insights dashboard
+// has the data without re-fetching every watched title (Couchworthy-spec.md §7).
+export function saveInteraction({ titleId, mediaType, status, rating, source, genreIds, runtime, title }) {
   const all = loadInteractions();
   const key = interactionKey(mediaType, titleId);
-  all[key] = {
+  const prev = all[key] || {};
+
+  const next = {
+    ...prev,
     titleId,
     mediaType,
-    status,
-    rating,
-    ratedAt: rating != null ? new Date().toISOString() : (all[key]?.ratedAt ?? null),
-    source,
+    status: status ?? prev.status,
+    source: source ?? prev.source ?? 'recommended',
     updatedAt: new Date().toISOString(),
   };
+
+  if (rating !== undefined) {
+    next.rating = rating;
+    next.ratedAt = rating != null ? new Date().toISOString() : (prev.ratedAt ?? null);
+  } else {
+    next.rating = prev.rating ?? null;
+    next.ratedAt = prev.ratedAt ?? null;
+  }
+
+  if (genreIds !== undefined) next.genreIds = genreIds;
+  if (runtime !== undefined) next.runtime = runtime;
+  if (title !== undefined) next.title = title;
+
+  all[key] = next;
   write(INTERACTIONS_KEY, all);
   return all;
 }

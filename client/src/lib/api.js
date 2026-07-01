@@ -65,3 +65,8 @@ export function discover(opts) {
 export function fetchWatchBatch(type, ids, region) {
   return postJSON('/api/watch-batch', { type, ids, region });
 }
+
+// Normalized detail — used to snapshot runtime + genres when marking watched.
+export function fetchDetails(type, id) {
+  return getJSON(`/api/details/${type}/${id}`);
+}

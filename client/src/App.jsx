@@ -3,7 +3,8 @@ import PromptBar from './components/PromptBar.jsx';
 import Results from './components/Results.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
 import { recommend } from './lib/recommend.js';
-import { fetchHealth } from './lib/api.js';
+import { fetchHealth, fetchDetails } from './lib/api.js';
+import { titleOf } from './lib/format.js';
 import {
   loadProfile,
   saveProfile,
@@ -62,9 +63,21 @@ export default function App() {
     }
   };
 
-  const markStatus = (item, status) => {
+  const markStatus = async (item, status) => {
     const mediaType = result?.mediaType || 'movie';
-    setInteractions(saveInteraction({ titleId: item.id, mediaType, status }));
+
+    // Snapshot what we already have in hand (genre_ids + title) so the future
+    // insights dashboard has data without re-fetching. Optimistic + synchronous.
+    setInteractions(
+      saveInteraction({
+        titleId: item.id,
+        mediaType,
+        status,
+        genreIds: item.genre_ids || [],
+        title: titleOf(item),
+      }),
+    );
+
     // Immediately drop it from the current view so the list stays honest.
     setResult((prev) =>
       prev
@@ -75,6 +88,24 @@ export default function App() {
           }
         : prev,
     );
+
+    // Only "watched" needs runtime (for hours-spent insights). Fetch it lazily
+    // and merge; failures leave the record intact with runtime unset.
+    if (status === 'watched') {
+      try {
+        const details = await fetchDetails(mediaType, item.id);
+        setInteractions(
+          saveInteraction({
+            titleId: item.id,
+            mediaType,
+            runtime: details.runtime,
+            genreIds: details.genreIds?.length ? details.genreIds : item.genre_ids || [],
+          }),
+        );
+      } catch {
+        // Keep the record we already saved; runtime stays null.
+      }
+    }
   };
 
   const seenCount = useMemo(() => Object.keys(interactions).length, [interactions]);
