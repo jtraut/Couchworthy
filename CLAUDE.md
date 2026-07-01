@@ -61,19 +61,32 @@ navigate there manually. **No deep links needed** — just clear "available on X
 
 - [x] Concept, name, and full spec finalized (`Couchworthy-spec.md`).
 - [x] Repo created and cloned.
-- [ ] **Phase 1 not started** — this is the next work.
+- [x] **Phase 1 scaffold built** — see `README.md` for run instructions. Needs a
+      TMDB key in `server/.env` and `npm install` (Node 18+) to run.
 
-## Next up: Phase 1 (the MVP that's genuinely useful)
+### Layout
 
-Ship this before touching the LLM or learning layers:
+- `server/` — Express TMDB proxy. `src/tmdb.js` (credentialed fetch wrapper, v3 key
+  or v4 token), `src/index.js` (routes: `/api/health`, `/api/genres`,
+  `/api/providers`, `/api/regions`, `/api/discover`, `/api/watch/:type/:id`,
+  `/api/watch-batch`).
+- `client/` — Vite + React + Tailwind. Key files:
+  - `src/lib/storage.js` — localStorage profile + interactions + blacklist (single
+    migration choke point for future SQL backend).
+  - `src/lib/parsePrompt.js` — deterministic keyword prompt parser (Phase 1; LLM
+    slots in front of this in Phase 2).
+  - `src/lib/api.js` — client for the proxy.
+  - `src/lib/recommend.js` — the pipeline: prompt → discover → blacklist filter →
+    Top 3 + Bonus 10 → availability batch. Taste-vector rerank seam is marked.
+  - `src/components/` — `PromptBar`, `Results`, `ResultCard`, `AvailabilityBadges`,
+    `SettingsDrawer` (region + provider picker + toggles).
 
-1. Scaffold: Vite + React + Tailwind frontend, Node proxy for TMDB.
-2. Get a free TMDB API key; wire it through the proxy.
-3. Region selector + provider list fetch; subscription picker (store provider IDs).
-4. `discover` calls filtered by genre/runtime + `with_watch_providers` + `watch_region`.
-5. Availability badges on each result card.
-6. Top 3 + Bonus 10 layout.
-7. "Seen it" / "Not interested" → blacklist, persisted in localStorage.
+### Phase 1 done / Phase 2 next
+
+Phase 1 items (scaffold, provider picker, filtered discover, availability badges,
+Top 3 + Bonus 10, seen/not-interested blacklist) are implemented. Phase 2 is the LLM
+prompt parser + "why this fits" blurbs + ⭐ ratings + taste-vector rerank. Seams for
+these are left in `recommend.js` and `parsePrompt.js`.
 
 Phases 2–4 (LLM prompting, ratings/learning, polish, accounts/sync) are detailed in
 the spec.

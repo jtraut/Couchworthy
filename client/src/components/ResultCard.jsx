@@ -1,0 +1,64 @@
+import AvailabilityBadges from './AvailabilityBadges.jsx';
+import { posterUrl, titleOf, yearOf } from '../lib/format.js';
+
+// One recommendation. `featured` renders the larger Top-3 treatment.
+export default function ResultCard({ item, providers, showRentBuy, onSeen, onNotInterested, featured }) {
+  const poster = posterUrl(item.poster_path, featured ? 'w500' : 'w342');
+  const year = yearOf(item);
+  const rating = item.vote_average ? item.vote_average.toFixed(1) : null;
+
+  return (
+    <div
+      className={`group flex flex-col overflow-hidden rounded-xl border border-couch-border bg-couch-card transition hover:border-couch-accent/40 ${
+        featured ? 'sm:flex-row' : ''
+      }`}
+    >
+      <div className={`relative shrink-0 bg-couch-surface ${featured ? 'sm:w-40' : ''}`}>
+        {poster ? (
+          <img
+            src={poster}
+            alt={titleOf(item)}
+            loading="lazy"
+            className={`h-full w-full object-cover ${featured ? 'aspect-[2/3] sm:h-full' : 'aspect-[2/3]'}`}
+          />
+        ) : (
+          <div className="flex aspect-[2/3] items-center justify-center text-slate-600">No poster</div>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        <div>
+          <h3 className="font-semibold leading-tight">
+            {titleOf(item)} {year && <span className="font-normal text-slate-400">({year})</span>}
+          </h3>
+          {rating && <p className="text-xs text-slate-500">★ {rating} TMDB</p>}
+        </div>
+
+        {featured && item.overview && (
+          <p className="line-clamp-3 text-sm text-slate-400">{item.overview}</p>
+        )}
+
+        <div className="mt-auto pt-1">
+          <AvailabilityBadges providers={providers} showRentBuy={showRentBuy} />
+        </div>
+
+        <div className="flex gap-2 pt-1">
+          <button
+            onClick={() => onSeen(item)}
+            className="flex-1 rounded-md border border-couch-border px-2 py-1 text-xs text-slate-300 hover:bg-couch-surface"
+            title="Mark as seen — hides it from future picks"
+          >
+            ✓ Seen it
+          </button>
+          <button
+            onClick={() => onNotInterested(item)}
+            className="flex-1 rounded-md border border-couch-border px-2 py-1 text-xs text-slate-300 hover:bg-couch-surface"
+            title="Not interested — hides it from future picks"
+          >
+            👎 Not for me
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

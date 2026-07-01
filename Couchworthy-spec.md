@@ -233,6 +233,15 @@ All of this can live in `localStorage`/IndexedDB for the MVP, then migrate to SQ
 - First-run warm-start flow.
 - Rent/buy fallback tier; "surprise me" mode; share a pick.
 - TV + movie merged results.
+- **Profile insights dashboard** — surface the learned signal back to the user:
+  top genre watched, hours spent, favorite era, most-used service, rating
+  distribution, runtime habits ("you tend to bail on anything over 2h").
+  *Enabling work is cheap and should happen earlier:* when a title is marked
+  **watched**, snapshot its `genre_ids` (already in the discover result) and
+  `runtime` (needs the detail endpoint) onto the interaction record. The current
+  record only stores id/status/rating/timestamps, so if this metadata isn't
+  captured at mark-time it's lost, and the dashboard would have to back-fill by
+  re-fetching every watched title.
 
 ### Phase 4 — Optional accounts & sync
 - Node + SQLite/Postgres backend for profiles.
