@@ -2,7 +2,16 @@ import AvailabilityBadges from './AvailabilityBadges.jsx';
 import { posterUrl, titleOf, yearOf } from '../lib/format.js';
 
 // One recommendation. `featured` renders the larger Top-3 treatment.
-export default function ResultCard({ item, providers, showRentBuy, onSeen, onNotInterested, featured }) {
+export default function ResultCard({
+  item,
+  providers,
+  showRentBuy,
+  onSeen,
+  onNotInterested,
+  onSave,
+  saved,
+  featured,
+}) {
   const poster = posterUrl(item.poster_path, featured ? 'w500' : 'w342');
   const year = yearOf(item);
   const rating = item.vote_average ? item.vote_average.toFixed(1) : null;
@@ -42,13 +51,25 @@ export default function ResultCard({ item, providers, showRentBuy, onSeen, onNot
           <AvailabilityBadges providers={providers} showRentBuy={showRentBuy} />
         </div>
 
-        <div className="flex gap-2 pt-1">
+        <div className="flex gap-1.5 pt-1">
           <button
             onClick={() => onSeen(item)}
             className="flex-1 rounded-md border border-couch-border px-2 py-1 text-xs text-slate-300 hover:bg-couch-surface"
             title="Mark as seen — hides it from future picks"
           >
-            ✓ Seen it
+            ✓ Seen
+          </button>
+          <button
+            onClick={() => onSave(item)}
+            aria-pressed={saved}
+            className={`flex-1 rounded-md border px-2 py-1 text-xs transition ${
+              saved
+                ? 'border-couch-accent bg-couch-accent/15 text-couch-accent'
+                : 'border-couch-border text-slate-300 hover:bg-couch-surface'
+            }`}
+            title={saved ? 'Saved — click to remove from your list' : 'Save for later'}
+          >
+            {saved ? '★ Saved' : '☆ Save'}
           </button>
           <button
             onClick={() => onNotInterested(item)}

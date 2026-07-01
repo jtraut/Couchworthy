@@ -72,7 +72,18 @@ export function loadInteractions() {
 // keys explicitly passed are overwritten; everything else is preserved.
 // genreIds/runtime/title are snapshotted here so the future insights dashboard
 // has the data without re-fetching every watched title (Couchworthy-spec.md §7).
-export function saveInteraction({ titleId, mediaType, status, rating, source, genreIds, runtime, title }) {
+export function saveInteraction({
+  titleId,
+  mediaType,
+  status,
+  rating,
+  source,
+  genreIds,
+  runtime,
+  title,
+  posterPath,
+  year,
+}) {
   const all = loadInteractions();
   const key = interactionKey(mediaType, titleId);
   const prev = all[key] || {};
@@ -94,9 +105,13 @@ export function saveInteraction({ titleId, mediaType, status, rating, source, ge
     next.ratedAt = prev.ratedAt ?? null;
   }
 
+  // Snapshot display + insights metadata; only overwrite when explicitly passed
+  // so a metadata-only follow-up save can't blank the poster, etc.
   if (genreIds !== undefined) next.genreIds = genreIds;
   if (runtime !== undefined) next.runtime = runtime;
   if (title !== undefined) next.title = title;
+  if (posterPath !== undefined) next.posterPath = posterPath;
+  if (year !== undefined) next.year = year;
 
   all[key] = next;
   write(INTERACTIONS_KEY, all);
@@ -108,6 +123,14 @@ export function removeInteraction(mediaType, titleId) {
   delete all[interactionKey(mediaType, titleId)];
   write(INTERACTIONS_KEY, all);
   return all;
+}
+
+// "Save for later" items (watchlist status), newest first. Watchlist does NOT
+// blacklist (spec §5), so these can still resurface in results too.
+export function savedItems(interactions) {
+  return Object.values(interactions)
+    .filter((rec) => rec.status === 'watchlist')
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
 // A Set of "mediaType:id" keys that should be hidden from results.

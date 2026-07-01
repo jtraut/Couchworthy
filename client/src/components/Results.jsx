@@ -1,7 +1,7 @@
 import ResultCard from './ResultCard.jsx';
 
 // Top 3 hero row + a Bonus ~10 grid. Anti-scroll by design (spec §6).
-export default function Results({ result, showRentBuy, onSeen, onNotInterested }) {
+export default function Results({ result, showRentBuy, onSeen, onNotInterested, onSave, savedIds }) {
   if (!result) return null;
   const { top, bonus, availability } = result;
 
@@ -31,6 +31,8 @@ export default function Results({ result, showRentBuy, onSeen, onNotInterested }
                 showRentBuy={showRentBuy}
                 onSeen={onSeen}
                 onNotInterested={onNotInterested}
+                onSave={onSave}
+                saved={savedIds?.has(item.id)}
               />
             ))}
           </div>
@@ -49,6 +51,8 @@ export default function Results({ result, showRentBuy, onSeen, onNotInterested }
                 showRentBuy={showRentBuy}
                 onSeen={onSeen}
                 onNotInterested={onNotInterested}
+                onSave={onSave}
+                saved={savedIds?.has(item.id)}
               />
             ))}
           </div>

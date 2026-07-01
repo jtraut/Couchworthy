@@ -2,14 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import PromptBar from './components/PromptBar.jsx';
 import Results from './components/Results.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
+import SavedDrawer from './components/SavedDrawer.jsx';
 import { recommend } from './lib/recommend.js';
 import { fetchHealth, fetchDetails } from './lib/api.js';
-import { titleOf } from './lib/format.js';
+import { titleOf, yearOf } from './lib/format.js';
 import {
   loadProfile,
   saveProfile,
   loadInteractions,
   saveInteraction,
+  removeInteraction,
+  savedItems,
+  interactionKey,
 } from './lib/storage.js';
 
 // Best-effort region default from the browser locale (e.g. "en-US" → "US").
@@ -27,6 +31,7 @@ export default function App() {
   });
   const [interactions, setInteractions] = useState(() => loadInteractions());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -63,28 +68,23 @@ export default function App() {
     }
   };
 
-  const markStatus = async (item, status) => {
-    const mediaType = result?.mediaType || 'movie';
-
+  // Core status writer, shared by result cards and the Saved drawer. Takes a
+  // normalized shape so it works whether the trigger is a live result item or a
+  // stored watchlist record.
+  const applyStatus = async ({ id, mediaType, genreIds, title, status }) => {
     // Snapshot what we already have in hand (genre_ids + title) so the future
     // insights dashboard has data without re-fetching. Optimistic + synchronous.
     setInteractions(
-      saveInteraction({
-        titleId: item.id,
-        mediaType,
-        status,
-        genreIds: item.genre_ids || [],
-        title: titleOf(item),
-      }),
+      saveInteraction({ titleId: id, mediaType, status, genreIds: genreIds || [], title }),
     );
 
-    // Immediately drop it from the current view so the list stays honest.
+    // Drop it from the current results view (watched / not-interested blacklist).
     setResult((prev) =>
       prev
         ? {
             ...prev,
-            top: prev.top.filter((t) => t.id !== item.id),
-            bonus: prev.bonus.filter((t) => t.id !== item.id),
+            top: prev.top.filter((t) => t.id !== id),
+            bonus: prev.bonus.filter((t) => t.id !== id),
           }
         : prev,
     );
@@ -93,13 +93,13 @@ export default function App() {
     // and merge; failures leave the record intact with runtime unset.
     if (status === 'watched') {
       try {
-        const details = await fetchDetails(mediaType, item.id);
+        const details = await fetchDetails(mediaType, id);
         setInteractions(
           saveInteraction({
-            titleId: item.id,
+            titleId: id,
             mediaType,
             runtime: details.runtime,
-            genreIds: details.genreIds?.length ? details.genreIds : item.genre_ids || [],
+            genreIds: details.genreIds?.length ? details.genreIds : genreIds || [],
           }),
         );
       } catch {
@@ -107,6 +107,45 @@ export default function App() {
       }
     }
   };
+
+  const markStatus = (item, status) =>
+    applyStatus({
+      id: item.id,
+      mediaType: result?.mediaType || 'movie',
+      genreIds: item.genre_ids || [],
+      title: titleOf(item),
+      status,
+    });
+
+  // "Save for later" toggle — watchlist status doesn't blacklist, so the card
+  // stays in view; the button just reflects saved/unsaved.
+  const toggleSave = (item) => {
+    const mediaType = result?.mediaType || 'movie';
+    const alreadySaved = interactions[interactionKey(mediaType, item.id)]?.status === 'watchlist';
+    if (alreadySaved) {
+      setInteractions(removeInteraction(mediaType, item.id));
+    } else {
+      setInteractions(
+        saveInteraction({
+          titleId: item.id,
+          mediaType,
+          status: 'watchlist',
+          genreIds: item.genre_ids || [],
+          title: titleOf(item),
+          posterPath: item.poster_path || null,
+          year: yearOf(item),
+        }),
+      );
+    }
+  };
+
+  const saved = useMemo(() => savedItems(interactions), [interactions]);
+
+  // Saved title ids for the current media type — powers the ★ state on cards.
+  const savedIds = useMemo(() => {
+    const mediaType = result?.mediaType || 'movie';
+    return new Set(saved.filter((r) => r.mediaType === mediaType).map((r) => r.titleId));
+  }, [saved, result?.mediaType]);
 
   const seenCount = useMemo(() => Object.keys(interactions).length, [interactions]);
 
@@ -121,13 +160,22 @@ export default function App() {
               <p className="text-xs text-slate-500">what should we watch tonight?</p>
             </div>
           </div>
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className="rounded-lg border border-couch-border px-3 py-2 text-sm text-slate-300 hover:bg-couch-surface"
-          >
-            ⚙ Settings
-            {noServices && <span className="ml-1 text-couch-accent">•</span>}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSavedOpen(true)}
+              className="rounded-lg border border-couch-border px-3 py-2 text-sm text-slate-300 hover:bg-couch-surface"
+            >
+              ★ Saved
+              {saved.length > 0 && <span className="ml-1 text-couch-accent">{saved.length}</span>}
+            </button>
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="rounded-lg border border-couch-border px-3 py-2 text-sm text-slate-300 hover:bg-couch-surface"
+            >
+              ⚙ Settings
+              {noServices && <span className="ml-1 text-couch-accent">•</span>}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -158,6 +206,8 @@ export default function App() {
           showRentBuy={profile.settings.showRentBuy}
           onSeen={(item) => markStatus(item, 'watched')}
           onNotInterested={(item) => markStatus(item, 'not_interested')}
+          onSave={toggleSave}
+          savedIds={savedIds}
         />
 
         {!result && !loading && (
@@ -185,6 +235,22 @@ export default function App() {
         profile={profile}
         onClose={() => setSettingsOpen(false)}
         onChange={setProfile}
+      />
+
+      <SavedDrawer
+        open={savedOpen}
+        items={saved}
+        onClose={() => setSavedOpen(false)}
+        onRemove={(rec) => setInteractions(removeInteraction(rec.mediaType, rec.titleId))}
+        onSeen={(rec) =>
+          applyStatus({
+            id: rec.titleId,
+            mediaType: rec.mediaType,
+            genreIds: rec.genreIds,
+            title: rec.title,
+            status: 'watched',
+          })
+        }
       />
     </div>
   );
