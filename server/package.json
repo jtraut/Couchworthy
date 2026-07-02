@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Thin TMDB proxy for Couchworthy — keeps the TMDB key out of client code.",
-  "main": "src/index.js",
+  "main": "dist/index.js",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "dev": "node --watch src/index.js",
-    "start": "node src/index.js"
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.109.1",
@@ -18,5 +20,12 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "openai": "^6.45.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/node": "^26.1.0",
+    "tsx": "^4.22.5",
+    "typescript": "^6.0.3"
   }
 }

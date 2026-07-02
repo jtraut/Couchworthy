@@ -1,7 +1,14 @@
+import type { WatchProviders } from '../lib/types';
+
 // Renders "available on X" labels from a title's watch-provider record.
 // flatrate = subscription streaming; rent/buy shown as a clearly-separated tier.
 
-export default function AvailabilityBadges({ providers, showRentBuy }) {
+interface AvailabilityBadgesProps {
+  providers?: WatchProviders;
+  showRentBuy?: boolean;
+}
+
+export default function AvailabilityBadges({ providers, showRentBuy }: AvailabilityBadgesProps) {
   if (!providers) return null;
   const flatrate = providers.flatrate || [];
   const rentBuy = showRentBuy ? [...(providers.rent || []), ...(providers.buy || [])] : [];

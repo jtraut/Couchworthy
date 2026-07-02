@@ -2,29 +2,40 @@
 // so the key never reaches client code. Supports either a v3 api_key (query param)
 // or a v4 access token (Bearer header); the access token wins if both are present.
 
+import type { AppError } from './types.js';
+
 const BASE_URL = 'https://api.themoviedb.org/3';
 
-function credentials() {
-  const accessToken = process.env.TMDB_ACCESS_TOKEN?.trim();
-  const apiKey = process.env.TMDB_API_KEY?.trim();
-  return { accessToken, apiKey };
+interface Credentials {
+  accessToken?: string;
+  apiKey?: string;
 }
 
-export function hasCredentials() {
+function credentials(): Credentials {
+  return {
+    accessToken: process.env.TMDB_ACCESS_TOKEN?.trim(),
+    apiKey: process.env.TMDB_API_KEY?.trim(),
+  };
+}
+
+export function hasCredentials(): boolean {
   const { accessToken, apiKey } = credentials();
   return Boolean(accessToken || apiKey);
 }
 
+export type TmdbParams = Record<string, string | number | undefined>;
+
 /**
  * Call a TMDB endpoint.
- * @param {string} path  e.g. "/discover/movie" (leading slash optional)
- * @param {Record<string, string|number|undefined>} params  query params (undefined values are dropped)
- * @returns {Promise<any>} parsed JSON
+ * @param path   e.g. "/discover/movie" (leading slash optional)
+ * @param params query params (undefined/empty values are dropped)
  */
-export async function tmdb(path, params = {}) {
+export async function tmdb(path: string, params: TmdbParams = {}): Promise<any> {
   const { accessToken, apiKey } = credentials();
   if (!accessToken && !apiKey) {
-    const err = new Error('TMDB credentials not configured. Set TMDB_API_KEY or TMDB_ACCESS_TOKEN.');
+    const err = new Error(
+      'TMDB credentials not configured. Set TMDB_API_KEY or TMDB_ACCESS_TOKEN.',
+    ) as AppError;
     err.status = 500;
     throw err;
   }
@@ -36,18 +47,20 @@ export async function tmdb(path, params = {}) {
     }
   }
 
-  const headers = { accept: 'application/json' };
+  const headers: Record<string, string> = { accept: 'application/json' };
   if (accessToken) {
     headers.authorization = `Bearer ${accessToken}`;
-  } else {
+  } else if (apiKey) {
     url.searchParams.set('api_key', apiKey);
   }
 
   const res = await fetch(url, { headers });
-  const body = await res.json().catch(() => ({}));
+  const body: any = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    const err = new Error(body?.status_message || `TMDB request failed (${res.status})`);
+    const err = new Error(
+      body?.status_message || `TMDB request failed (${res.status})`,
+    ) as AppError;
     err.status = res.status;
     err.tmdb = body;
     throw err;

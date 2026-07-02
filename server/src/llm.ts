@@ -6,10 +6,12 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
+import type { Provider, ParsedQuery, BlurbTitle, Era } from './types.js';
+import { httpError } from './types.js';
 
 // TMDB movie genres (id → name), mirrored from the client so the model can map
 // moods to ids directly.
-const MOVIE_GENRES = {
+const MOVIE_GENRES: Record<number, string> = {
   28: 'Action',
   12: 'Adventure',
   16: 'Animation',
@@ -36,13 +38,22 @@ const GENRE_LINES = Object.entries(MOVIE_GENRES)
 
 // Per the claude-api guidance: default to the most capable model; the user can
 // pick a cheaper one (Sonnet/Haiku) from the UI.
-const DEFAULT_MODELS = { anthropic: 'claude-opus-4-8', openai: 'gpt-4o' };
+const DEFAULT_MODELS: Record<Provider, string> = {
+  anthropic: 'claude-opus-4-8',
+  openai: 'gpt-4o',
+};
 
-async function complete({ provider, apiKey, model, system, user }) {
+interface CompleteArgs {
+  provider?: Provider;
+  apiKey?: string;
+  model?: string;
+  system: string;
+  user: string;
+}
+
+async function complete({ provider = 'anthropic', apiKey, model, system, user }: CompleteArgs): Promise<string> {
   if (!apiKey) {
-    const err = new Error('No API key provided');
-    err.status = 400;
-    throw err;
+    throw httpError('No API key provided', 400);
   }
   const chosen = model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.anthropic;
 
@@ -57,7 +68,7 @@ async function complete({ provider, apiKey, model, system, user }) {
         { role: 'user', content: user },
       ],
     });
-    return resp.choices?.[0]?.message?.content || '';
+    return resp.choices?.[0]?.message?.content ?? '';
   }
 
   // Default: Anthropic. Trivial single-shot task — no thinking config needed
@@ -69,14 +80,14 @@ async function complete({ provider, apiKey, model, system, user }) {
     system,
     messages: [{ role: 'user', content: user }],
   });
-  return (resp.content || [])
-    .filter((b) => b.type === 'text')
+  return resp.content
+    .filter((b): b is Anthropic.TextBlock => b.type === 'text')
     .map((b) => b.text)
     .join('');
 }
 
 // Tolerant JSON extraction — strips code fences and grabs the first {...} or [...].
-function extractJSON(text) {
+function extractJSON(text: string): unknown {
   if (!text) return null;
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const body = fenced ? fenced[1] : text;
@@ -84,7 +95,7 @@ function extractJSON(text) {
   for (const [open, close] of [
     ['{', '}'],
     ['[', ']'],
-  ]) {
+  ] as const) {
     const start = body.indexOf(open);
     const end = body.lastIndexOf(close);
     if (start !== -1 && end !== -1 && end > start) {
@@ -98,14 +109,21 @@ function extractJSON(text) {
   return null;
 }
 
-const toIdArray = (v) =>
+const toIdArray = (v: unknown): number[] =>
   Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : [];
+
+export interface ParseArgs {
+  provider?: Provider;
+  apiKey?: string;
+  model?: string;
+  prompt: string;
+}
 
 /**
  * Prompt → structured discovery filters. Returns the same shape as the
  * deterministic parsePrompt so downstream code is untouched.
  */
-export async function parsePromptLLM({ provider, apiKey, model, prompt }) {
+export async function parsePromptLLM({ provider, apiKey, model, prompt }: ParseArgs): Promise<ParsedQuery> {
   const system = `You convert a person's casual "what should we watch tonight" request into structured movie-discovery filters.
 Available TMDB genres (id = name): ${GENRE_LINES}.
 Return ONLY a JSON object with exactly these keys:
@@ -117,17 +135,16 @@ Infer sensibly (e.g. "not too scary" → exclude Horror; "under 2 hours" → 120
 No prose, no code fences.`;
 
   const text = await complete({ provider, apiKey, model, system, user: prompt });
-  const parsed = extractJSON(text);
+  const parsed = extractJSON(text) as Record<string, unknown> | null;
   if (!parsed) {
-    const err = new Error('Could not parse the LLM response');
-    err.status = 502;
-    throw err;
+    throw httpError('Could not parse the LLM response', 502);
   }
 
   const rt = Number(parsed.maxRuntime);
-  const era =
-    parsed.era && (parsed.era.gte || parsed.era.lte)
-      ? { gte: parsed.era.gte || undefined, lte: parsed.era.lte || undefined }
+  const rawEra = parsed.era as { gte?: string; lte?: string } | null | undefined;
+  const era: Era | null =
+    rawEra && (rawEra.gte || rawEra.lte)
+      ? { gte: rawEra.gte || undefined, lte: rawEra.lte || undefined }
       : null;
 
   return {
@@ -141,10 +158,24 @@ No prose, no code fences.`;
   };
 }
 
+export interface BlurbsArgs {
+  provider?: Provider;
+  apiKey?: string;
+  model?: string;
+  prompt: string;
+  titles: BlurbTitle[];
+}
+
 /**
  * "Why this fits" one-liners for the Top picks. Returns { [id]: reason }.
  */
-export async function writeBlurbsLLM({ provider, apiKey, model, prompt, titles }) {
+export async function writeBlurbsLLM({
+  provider,
+  apiKey,
+  model,
+  prompt,
+  titles,
+}: BlurbsArgs): Promise<Record<string, string>> {
   const list = (titles || [])
     .slice(0, 3)
     .map(
@@ -159,8 +190,8 @@ export async function writeBlurbsLLM({ provider, apiKey, model, prompt, titles }
   const user = `Request: "${prompt}"\nTitles:\n${list}`;
 
   const text = await complete({ provider, apiKey, model, system, user });
-  const parsed = extractJSON(text) || {};
-  const out = {};
+  const parsed = (extractJSON(text) as Record<string, unknown>) || {};
+  const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(parsed)) {
     if (typeof v === 'string' && v.trim()) out[k] = v.trim();
   }

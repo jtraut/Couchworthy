@@ -1,21 +1,32 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type Request, type Response, type NextFunction, type RequestHandler } from 'express';
 import cors from 'cors';
-import { tmdb, hasCredentials } from './tmdb.js';
+import { tmdb, hasCredentials, type TmdbParams } from './tmdb.js';
 import { parsePromptLLM, writeBlurbsLLM } from './llm.js';
+import type { AppError, Provider, BlurbTitle } from './types.js';
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = Number(process.env.PORT) || 3001;
 
 app.use(cors());
 app.use(express.json());
 
 // Wrap async route handlers so thrown errors hit the error middleware.
-const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const wrap =
+  (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler =>
+  (req, res, next) => {
+    fn(req, res, next).catch(next);
+  };
+
+// Query values arrive as string | string[] | ParsedQs | undefined — coerce to a
+// plain string (or undefined) for the TMDB param builder.
+const q = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+
+const mediaType = (value: unknown): 'movie' | 'tv' => (value === 'tv' ? 'tv' : 'movie');
 
 // ---- Health ---------------------------------------------------------------
 
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true, tmdbConfigured: hasCredentials() });
 });
 
@@ -24,8 +35,8 @@ app.get('/api/health', (req, res) => {
 app.get(
   '/api/genres',
   wrap(async (req, res) => {
-    const type = req.query.type === 'tv' ? 'tv' : 'movie';
-    const data = await tmdb(`/genre/${type}/list`, { language: req.query.language || 'en-US' });
+    const type = mediaType(req.query.type);
+    const data = await tmdb(`/genre/${type}/list`, { language: q(req.query.language) ?? 'en-US' });
     res.json(data);
   }),
 );
@@ -35,10 +46,10 @@ app.get(
 app.get(
   '/api/providers',
   wrap(async (req, res) => {
-    const type = req.query.type === 'tv' ? 'tv' : 'movie';
+    const type = mediaType(req.query.type);
     const data = await tmdb(`/watch/providers/${type}`, {
-      watch_region: req.query.region || 'US',
-      language: req.query.language || 'en-US',
+      watch_region: q(req.query.region) ?? 'US',
+      language: q(req.query.language) ?? 'en-US',
     });
     res.json(data);
   }),
@@ -50,7 +61,7 @@ app.get(
   '/api/regions',
   wrap(async (req, res) => {
     const data = await tmdb('/watch/providers/regions', {
-      language: req.query.language || 'en-US',
+      language: q(req.query.language) ?? 'en-US',
     });
     res.json(data);
   }),
@@ -75,26 +86,27 @@ const DISCOVER_PASSTHROUGH = [
   'sort_by',
   'page',
   'with_original_language',
-];
+] as const;
 
 app.get(
   '/api/discover',
   wrap(async (req, res) => {
-    const type = req.query.type === 'tv' ? 'tv' : 'movie';
-    const region = req.query.watch_region || req.query.region || 'US';
+    const type = mediaType(req.query.type);
+    const region = q(req.query.watch_region) ?? q(req.query.region) ?? 'US';
 
-    const params = {
+    const params: TmdbParams = {
       watch_region: region,
       // TMDB requires watch_region to be paired with providers or monetization types.
-      with_watch_monetization_types: req.query.with_watch_monetization_types || 'flatrate',
-      language: req.query.language || 'en-US',
+      with_watch_monetization_types: q(req.query.with_watch_monetization_types) ?? 'flatrate',
+      language: q(req.query.language) ?? 'en-US',
       include_adult: 'false',
-      sort_by: req.query.sort_by || 'popularity.desc',
-      'vote_count.gte': req.query['vote_count.gte'] || 50,
+      sort_by: q(req.query.sort_by) ?? 'popularity.desc',
+      'vote_count.gte': q(req.query['vote_count.gte']) ?? 50,
     };
 
     for (const key of DISCOVER_PASSTHROUGH) {
-      if (req.query[key] !== undefined) params[key] = req.query[key];
+      const value = q(req.query[key]);
+      if (value !== undefined) params[key] = value;
     }
 
     const data = await tmdb(`/discover/${type}`, params);
@@ -109,18 +121,18 @@ app.get(
 app.get(
   '/api/details/:type/:id',
   wrap(async (req, res) => {
-    const type = req.params.type === 'tv' ? 'tv' : 'movie';
-    const data = await tmdb(`/${type}/${req.params.id}`, { language: req.query.language || 'en-US' });
+    const type = mediaType(req.params.type);
+    const data = await tmdb(`/${type}/${req.params.id}`, { language: q(req.query.language) ?? 'en-US' });
     const runtime =
       type === 'movie'
         ? (data.runtime ?? null)
-        : (Array.isArray(data.episode_run_time) && data.episode_run_time.length
-            ? data.episode_run_time[0]
-            : null);
+        : Array.isArray(data.episode_run_time) && data.episode_run_time.length
+          ? data.episode_run_time[0]
+          : null;
     res.json({
       id: data.id,
       runtime,
-      genreIds: (data.genres || []).map((g) => g.id),
+      genreIds: (data.genres || []).map((g: { id: number }) => g.id),
       title: data.title || data.name || null,
       year: (data.release_date || data.first_air_date || '').slice(0, 4) || null,
     });
@@ -132,8 +144,8 @@ app.get(
 app.get(
   '/api/watch/:type/:id',
   wrap(async (req, res) => {
-    const type = req.params.type === 'tv' ? 'tv' : 'movie';
-    const region = req.query.region || 'US';
+    const type = mediaType(req.params.type);
+    const region = q(req.query.region) ?? 'US';
     const data = await tmdb(`/${type}/${req.params.id}/watch/providers`);
     res.json(data?.results?.[region] || {});
   }),
@@ -145,12 +157,12 @@ app.get(
 app.post(
   '/api/watch-batch',
   wrap(async (req, res) => {
-    const type = req.body.type === 'tv' ? 'tv' : 'movie';
-    const region = req.body.region || 'US';
-    const ids = Array.isArray(req.body.ids) ? req.body.ids.slice(0, 30) : [];
+    const type = mediaType(req.body?.type);
+    const region: string = typeof req.body?.region === 'string' ? req.body.region : 'US';
+    const ids: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 30) : [];
 
     const entries = await Promise.all(
-      ids.map(async (id) => {
+      ids.map(async (id): Promise<[unknown, unknown]> => {
         try {
           const data = await tmdb(`/${type}/${id}/watch/providers`);
           return [id, data?.results?.[region] || {}];
@@ -168,11 +180,19 @@ app.post(
 // The API key rides in the request body from the client and is used only to make
 // this one provider call — nothing is stored server-side (Couchworthy-spec.md §2).
 
+interface LLMBody {
+  provider?: Provider;
+  apiKey?: string;
+  model?: string;
+  prompt?: string;
+  titles?: BlurbTitle[];
+}
+
 // POST /api/llm/parse  { provider, apiKey, model, prompt } → structured filters
 app.post(
   '/api/llm/parse',
   wrap(async (req, res) => {
-    const { provider, apiKey, model, prompt } = req.body || {};
+    const { provider, apiKey, model, prompt } = (req.body || {}) as LLMBody;
     const query = await parsePromptLLM({ provider, apiKey, model, prompt: prompt || '' });
     res.json(query);
   }),
@@ -182,7 +202,7 @@ app.post(
 app.post(
   '/api/llm/blurbs',
   wrap(async (req, res) => {
-    const { provider, apiKey, model, prompt, titles } = req.body || {};
+    const { provider, apiKey, model, prompt, titles } = (req.body || {}) as LLMBody;
     const blurbs = await writeBlurbsLLM({ provider, apiKey, model, prompt: prompt || '', titles: titles || [] });
     res.json(blurbs);
   }),
@@ -190,12 +210,11 @@ app.post(
 
 // ---- Error handling -------------------------------------------------------
 
-app.use((req, res) => {
+app.use((_req: Request, res: Response) => {
   res.status(404).json({ error: 'Not found' });
 });
 
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
+app.use((err: AppError, _req: Request, res: Response, _next: NextFunction) => {
   const status = err.status || 500;
   if (status >= 500) console.error('[couchworthy]', err);
   res.status(status).json({ error: err.message || 'Server error' });

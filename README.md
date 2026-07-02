@@ -8,13 +8,39 @@ interested** so they stop coming back.
 See [`Couchworthy-spec.md`](./Couchworthy-spec.md) for the full spec and roadmap and
 [`CLAUDE.md`](./CLAUDE.md) for current status.
 
-## Stack
+## Tech stack
 
-- **client/** — Vite + React + Tailwind frontend.
-- **server/** — Node + Express thin proxy for the TMDB API (keeps the TMDB key
-  server-side).
-- **Storage** — browser `localStorage` (profile, blacklist, settings). No account
-  needed for the MVP.
+**TypeScript** (strict) end to end, in an npm-workspaces monorepo.
+
+| Layer | Tech |
+|---|---|
+| Language | TypeScript (strict), everywhere |
+| Frontend | React 18 · Vite 5 · Tailwind CSS 3 (PostCSS + Autoprefixer) |
+| Backend | Node 18+ · Express 4 (ESM / NodeNext), thin TMDB proxy |
+| Data | [TMDB API](https://www.themoviedb.org/) — metadata, posters, JustWatch-powered availability |
+| AI (optional) | Bring-your-own key — Anthropic (`@anthropic-ai/sdk`) or OpenAI (`openai`), user-selectable |
+| Storage | Browser `localStorage` (profile, ratings, blacklist, saved list, BYO key) |
+| Tooling | npm workspaces + `npm-run-all`; `tsx` (server dev), `tsc` (typecheck/build), Vite (client build) |
+
+**Frontend (`client/`)** — Vite + React SPA (hooks only, no router/state library),
+styled with Tailwind. All persistence is `localStorage` via a single `storage.ts`
+choke point, so a SQL backend can slot in later without touching components. Shared
+domain types live in `src/lib/types.ts`.
+
+**Backend (`server/`)** — Express proxy that keeps the TMDB key server-side and
+relays optional LLM calls (prompt → structured filters + "why this fits" blurbs).
+The user's LLM key is passed per-request and never stored on the server; a
+deterministic keyword parser is the no-key fallback.
+
+**Not yet in the stack (deferred by design):** no database (SQLite/Postgres arrives
+with accounts + sync in Phase 4), no auth, no test framework or CI, no hosting wired
+up.
+
+### Scripts
+
+- `npm run dev` — proxy (`tsx watch`) + client (`vite`) together; Vite proxies `/api` → `:3001`.
+- `npm run typecheck` — `tsc --noEmit` in both workspaces.
+- `npm run build` — production build (server `tsc` → `dist/`, client `tsc --noEmit` + `vite build`).
 
 ## Prerequisites
 

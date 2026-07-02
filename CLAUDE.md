@@ -22,10 +22,10 @@ navigate there manually. **No deep links needed** — just clear "available on X
 
 - **Name:** Couchworthy (checked against GitHub/app stores/products — no direct
   collisions). Repo: `github.com/jtraut/Couchworthy`.
-- **Frontend:** React (Vite) + Tailwind.
-- **Backend:** Node (Express or Fastify) — thin proxy for TMDB + home for optional
-  account sync later. A pure-frontend MVP is possible but the proxy keeps the TMDB
-  key out of client code.
+- **Frontend:** React (Vite) + Tailwind, **TypeScript** (strict).
+- **Backend:** Node (Express) in **TypeScript** (strict; `tsx` for dev, `tsc` build)
+  — thin proxy for TMDB + home for optional account sync later. A pure-frontend MVP
+  is possible but the proxy keeps the TMDB key out of client code.
 - **Data source:** TMDB API (free; metadata, posters, and JustWatch-powered
   streaming availability via watch-providers).
 - **AI:** Bring-your-own API key (OpenAI/Anthropic), stored client-side. No host
@@ -66,27 +66,39 @@ navigate there manually. **No deep links needed** — just clear "available on X
 
 ### Layout
 
-- `server/` — Express TMDB proxy. `src/tmdb.js` (credentialed fetch wrapper, v3 key
-  or v4 token), `src/index.js` (routes: `/api/health`, `/api/genres`,
-  `/api/providers`, `/api/regions`, `/api/discover`, `/api/watch/:type/:id`,
-  `/api/watch-batch`).
+Whole codebase is **TypeScript (strict)**. Scripts: `npm run dev` (both), and per
+workspace `typecheck` (`tsc --noEmit`) and `build`. Server dev uses `tsx watch`;
+server build is `tsc` → `dist/`. Client relative imports are extensionless; server
+imports keep `.js` extensions (NodeNext). Domain types live in each workspace's
+`types.ts`.
+
+- `server/` — Express TMDB proxy. `src/tmdb.ts` (credentialed fetch wrapper, v3 key
+  or v4 token), `src/llm.ts` (Anthropic/OpenAI relay for prompt parse + blurbs),
+  `src/types.ts`, `src/index.ts` (routes: `/api/health`, `/api/genres`,
+  `/api/providers`, `/api/regions`, `/api/discover`, `/api/details/:type/:id`,
+  `/api/watch/:type/:id`, `/api/watch-batch`, `/api/llm/parse`, `/api/llm/blurbs`).
 - `client/` — Vite + React + Tailwind. Key files:
-  - `src/lib/storage.js` — localStorage profile + interactions + blacklist (single
-    migration choke point for future SQL backend).
-  - `src/lib/parsePrompt.js` — deterministic keyword prompt parser (Phase 1; LLM
-    slots in front of this in Phase 2).
-  - `src/lib/api.js` — client for the proxy.
-  - `src/lib/recommend.js` — the pipeline: prompt → discover → blacklist filter →
-    Top 3 + Bonus 10 → availability batch. Taste-vector rerank seam is marked.
+  - `src/lib/types.ts` — shared domain types (Profile, Interaction, TMDB shapes…).
+  - `src/lib/storage.ts` — localStorage profile + interactions + blacklist + saved
+    list (single migration choke point for future SQL backend).
+  - `src/lib/parsePrompt.ts` — deterministic keyword parser (no-key fallback).
+  - `src/lib/api.ts` — client for the proxy (incl. LLM relay calls).
+  - `src/lib/recommend.ts` — the pipeline: prompt → (LLM or deterministic) parse →
+    discover → blacklist filter → Top 3 + Bonus 10 → availability + blurbs. The
+    taste-vector rerank seam is marked.
   - `src/components/` — `PromptBar`, `Results`, `ResultCard`, `AvailabilityBadges`,
-    `SettingsDrawer` (region + provider picker + toggles).
+    `SettingsDrawer` (region + provider picker + AI/BYO-key + toggles), `SavedDrawer`.
 
-### Phase 1 done / Phase 2 next
+### Status: Phase 1 done, Phase 2 in progress
 
-Phase 1 items (scaffold, provider picker, filtered discover, availability badges,
-Top 3 + Bonus 10, seen/not-interested blacklist) are implemented. Phase 2 is the LLM
-prompt parser + "why this fits" blurbs + ⭐ ratings + taste-vector rerank. Seams for
-these are left in `recommend.js` and `parsePrompt.js`.
+- **Phase 1** (scaffold, provider picker, filtered discover, availability badges,
+  Top 3 + Bonus 10, seen/not-interested blacklist) — done.
+- **Also shipped:** Save-for-later (watchlist) + Saved drawer; snapshot of
+  `genre_ids`/`runtime`/poster on interactions (for the future insights dashboard).
+- **Phase 2 so far:** BYO-key LLM prompt parser + "why this fits" blurbs
+  (Anthropic/OpenAI, relayed through the proxy; deterministic parser is the
+  fallback). **Next in Phase 2:** 👍/👎 thumb ratings + taste-vector rerank (seam in
+  `recommend.ts`).
 
 Phases 2–4 (LLM prompting, ratings/learning, polish, accounts/sync) are detailed in
 the spec.

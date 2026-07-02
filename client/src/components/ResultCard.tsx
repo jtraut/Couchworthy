@@ -1,5 +1,18 @@
-import AvailabilityBadges from './AvailabilityBadges.jsx';
-import { posterUrl, titleOf, yearOf } from '../lib/format.js';
+import AvailabilityBadges from './AvailabilityBadges';
+import { posterUrl, titleOf, yearOf } from '../lib/format';
+import type { TmdbTitle, WatchProviders } from '../lib/types';
+
+interface ResultCardProps {
+  item: TmdbTitle;
+  providers?: WatchProviders;
+  showRentBuy?: boolean;
+  onSeen: (item: TmdbTitle) => void;
+  onNotInterested: (item: TmdbTitle) => void;
+  onSave: (item: TmdbTitle) => void;
+  saved?: boolean;
+  blurb?: string;
+  featured?: boolean;
+}
 
 // One recommendation. `featured` renders the larger Top-3 treatment.
 export default function ResultCard({
@@ -12,7 +25,7 @@ export default function ResultCard({
   saved,
   blurb,
   featured,
-}) {
+}: ResultCardProps) {
   const poster = posterUrl(item.poster_path, featured ? 'w500' : 'w342');
   const year = yearOf(item);
   const rating = item.vote_average ? item.vote_average.toFixed(1) : null;
@@ -46,9 +59,7 @@ export default function ResultCard({
 
         {/* "Why this fits" (LLM) takes the spotlight on featured cards; the
             overview stays as secondary context. */}
-        {featured && blurb && (
-          <p className="text-sm font-medium text-couch-accent">“{blurb}”</p>
-        )}
+        {featured && blurb && <p className="text-sm font-medium text-couch-accent">“{blurb}”</p>}
         {featured && item.overview && (
           <p className="line-clamp-3 text-sm text-slate-400">{item.overview}</p>
         )}

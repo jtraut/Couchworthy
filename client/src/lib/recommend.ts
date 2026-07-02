@@ -1,7 +1,15 @@
-import { parsePrompt } from './parsePrompt.js';
-import { discover, fetchWatchBatch, llmParse, llmBlurbs } from './api.js';
-import { blacklistKeys, interactionKey } from './storage.js';
-import { titleOf, yearOf } from './format.js';
+import { parsePrompt } from './parsePrompt';
+import { discover, fetchWatchBatch, llmParse, llmBlurbs } from './api';
+import { blacklistKeys, interactionKey } from './storage';
+import { titleOf, yearOf } from './format';
+import type {
+  Profile,
+  Interactions,
+  ParsedQuery,
+  RecommendResult,
+  TmdbTitle,
+  WatchProviders,
+} from './types';
 
 // Orchestrates one recommendation request end to end:
 //   prompt → filters → TMDB discover → blacklist filter → Top 3 + Bonus 10 → availability.
@@ -13,19 +21,18 @@ import { titleOf, yearOf } from './format.js';
 const TOP_COUNT = 3;
 const BONUS_COUNT = 10;
 
-/**
- * @param {object} args
- * @param {string} args.prompt
- * @param {object} args.profile
- * @param {Record<string, any>} args.interactions
- * @returns {Promise<{ query:object, top:any[], bonus:any[], availability:Record<number,any>, blurbs:Record<number,string> }>}
- */
-export async function recommend({ prompt, profile, interactions }) {
-  const llm = profile.llm || {};
+export interface RecommendArgs {
+  prompt: string;
+  profile: Profile;
+  interactions: Interactions;
+}
+
+export async function recommend({ prompt, profile, interactions }: RecommendArgs): Promise<RecommendResult> {
+  const llm = profile.llm;
   const useLLM = Boolean(llm.apiKey);
 
   // Prompt → filters: LLM when a key is configured, else the deterministic parser.
-  let query;
+  let query: ParsedQuery;
   if (useLLM) {
     try {
       query = await llmParse({ provider: llm.provider, apiKey: llm.apiKey, model: llm.model, prompt });
@@ -52,12 +59,12 @@ export async function recommend({ prompt, profile, interactions }) {
         era: query.era,
         showRentBuy: profile.settings.showRentBuy,
         page,
-      }).catch(() => ({ results: [] })),
+      }).catch(() => ({ results: [] as TmdbTitle[] })),
     ),
   );
 
-  const seen = new Set();
-  const candidates = [];
+  const seen = new Set<number>();
+  const candidates: TmdbTitle[] = [];
   for (const page of pages) {
     for (const r of page.results || []) {
       if (seen.has(r.id)) continue;
@@ -78,7 +85,9 @@ export async function recommend({ prompt, profile, interactions }) {
   const ids = [...top, ...bonus].map((t) => t.id);
 
   const [availability, blurbs] = await Promise.all([
-    ids.length ? fetchWatchBatch(type, ids, profile.region).catch(() => ({})) : {},
+    ids.length
+      ? fetchWatchBatch(type, ids, profile.region).catch(() => ({}) as Record<number, WatchProviders>)
+      : ({} as Record<number, WatchProviders>),
     useLLM && top.length
       ? llmBlurbs({
           provider: llm.provider,
@@ -91,8 +100,8 @@ export async function recommend({ prompt, profile, interactions }) {
             year: yearOf(t),
             overview: t.overview,
           })),
-        }).catch(() => ({}))
-      : {},
+        }).catch(() => ({}) as Record<string, string>)
+      : ({} as Record<string, string>),
   ]);
 
   return { query, top, bonus, availability, blurbs, mediaType: type };

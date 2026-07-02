@@ -2,7 +2,7 @@
 // deterministic prompt parser without an extra round-trip. (The server also
 // exposes /api/genres if you want the live list for TV.)
 
-export const MOVIE_GENRES = {
+export const MOVIE_GENRES: Record<number, string> = {
   28: 'Action',
   12: 'Adventure',
   16: 'Animation',
@@ -24,6 +24,6 @@ export const MOVIE_GENRES = {
   37: 'Western',
 };
 
-export const GENRE_NAME_TO_ID = Object.fromEntries(
+export const GENRE_NAME_TO_ID: Record<string, number> = Object.fromEntries(
   Object.entries(MOVIE_GENRES).map(([id, name]) => [name.toLowerCase(), Number(id)]),
 );
