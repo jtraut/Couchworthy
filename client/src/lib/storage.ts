@@ -153,11 +153,11 @@ export function removeInteraction(mediaType: MediaType, titleId: number): Intera
   return all;
 }
 
-// "Save for later" items (watchlist status), newest first. Watchlist does NOT
-// blacklist (spec §5), so these can still resurface in results too.
-export function savedItems(interactions: Interactions): Interaction[] {
+// Interaction records with a given status, newest first. Powers the My Lists
+// drawer (Saved / Seen / Not for me).
+export function itemsByStatus(interactions: Interactions, status: InteractionStatus): Interaction[] {
   return Object.values(interactions)
-    .filter((rec) => rec.status === 'watchlist')
+    .filter((rec) => rec.status === status)
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 

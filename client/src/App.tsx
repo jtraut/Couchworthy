@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import PromptBar from './components/PromptBar';
 import Results from './components/Results';
 import SettingsDrawer from './components/SettingsDrawer';
-import SavedDrawer from './components/SavedDrawer';
+import ListsDrawer from './components/ListsDrawer';
 import { recommend } from './lib/recommend';
 import { fetchHealth, fetchDetails } from './lib/api';
 import { titleOf, yearOf } from './lib/format';
@@ -12,7 +12,7 @@ import {
   loadInteractions,
   saveInteraction,
   removeInteraction,
-  savedItems,
+  itemsByStatus,
   blacklistKeys,
   interactionKey,
 } from './lib/storage';
@@ -36,6 +36,8 @@ interface ApplyStatusArgs {
   mediaType: MediaType;
   genreIds?: number[];
   title?: string | null;
+  posterPath?: string | null;
+  year?: string | null;
   status: InteractionStatus;
 }
 
@@ -48,7 +50,8 @@ export default function App() {
   });
   const [interactions, setInteractions] = useState<Interactions>(() => loadInteractions());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [savedOpen, setSavedOpen] = useState(false);
+  const [listsOpen, setListsOpen] = useState(false);
+  const [listsTab, setListsTab] = useState('saved');
   const [result, setResult] = useState<RecommendResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,10 +91,13 @@ export default function App() {
   // Core status writer, shared by result cards and the Saved drawer. Takes a
   // normalized shape so it works whether the trigger is a live result item or a
   // stored watchlist record.
-  const applyStatus = async ({ id, mediaType, genreIds, title, status }: ApplyStatusArgs) => {
-    // Snapshot what we already have in hand (genre_ids + title) so the future
-    // insights dashboard has data without re-fetching. Optimistic + synchronous.
-    setInteractions(saveInteraction({ titleId: id, mediaType, status, genreIds: genreIds || [], title }));
+  const applyStatus = async ({ id, mediaType, genreIds, title, posterPath, year, status }: ApplyStatusArgs) => {
+    // Snapshot what we already have in hand (genre_ids + title + poster) so the
+    // Lists drawer and future insights dashboard have data without re-fetching.
+    // Optimistic + synchronous. Undefined fields are preserved by the merge.
+    setInteractions(
+      saveInteraction({ titleId: id, mediaType, status, genreIds: genreIds || [], title, posterPath, year }),
+    );
 
     // Drop it from the current results view (watched / not-interested blacklist).
     setResult((prev) =>
@@ -129,6 +135,8 @@ export default function App() {
       mediaType: result?.mediaType || 'movie',
       genreIds: item.genre_ids || [],
       title: titleOf(item),
+      posterPath: item.poster_path || null,
+      year: yearOf(item),
       status,
     });
 
@@ -154,7 +162,9 @@ export default function App() {
     }
   };
 
-  const saved = useMemo(() => savedItems(interactions), [interactions]);
+  const saved = useMemo(() => itemsByStatus(interactions, 'watchlist'), [interactions]);
+  const seen = useMemo(() => itemsByStatus(interactions, 'watched'), [interactions]);
+  const notForMe = useMemo(() => itemsByStatus(interactions, 'not_interested'), [interactions]);
 
   // Saved title ids for the current media type — powers the ★ state on cards.
   const savedIds = useMemo(() => {
@@ -182,10 +192,10 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setSavedOpen(true)}
+              onClick={() => setListsOpen(true)}
               className="rounded-lg border border-couch-border px-3 py-2 text-sm text-slate-300 hover:bg-couch-surface"
             >
-              ★ Saved
+              ★ Lists
               {saved.length > 0 && <span className="ml-1 text-couch-accent">{saved.length}</span>}
             </button>
             <button
@@ -257,17 +267,30 @@ export default function App() {
         onChange={setProfile}
       />
 
-      <SavedDrawer
-        open={savedOpen}
-        items={saved}
-        onClose={() => setSavedOpen(false)}
+      <ListsDrawer
+        open={listsOpen}
+        active={listsTab}
+        onSelect={setListsTab}
+        onClose={() => setListsOpen(false)}
+        tabs={[
+          { key: 'saved', label: 'Saved', items: saved, empty: 'Nothing saved yet. Hit ☆ Save on any pick.' },
+          { key: 'seen', label: 'Seen', items: seen, empty: 'Nothing marked seen yet.' },
+          {
+            key: 'notfor',
+            label: 'Not for me',
+            items: notForMe,
+            empty: 'Nothing marked “not for me” yet.',
+          },
+        ]}
         onRemove={(rec) => setInteractions(removeInteraction(rec.mediaType, rec.titleId))}
-        onSeen={(rec) =>
+        onMarkSeen={(rec) =>
           applyStatus({
             id: rec.titleId,
             mediaType: rec.mediaType,
             genreIds: rec.genreIds,
             title: rec.title,
+            posterPath: rec.posterPath,
+            year: rec.year,
             status: 'watched',
           })
         }
