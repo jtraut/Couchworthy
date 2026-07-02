@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import PromptBar from './components/PromptBar.jsx';
-import Results from './components/Results.jsx';
-import SettingsDrawer from './components/SettingsDrawer.jsx';
-import SavedDrawer from './components/SavedDrawer.jsx';
-import { recommend } from './lib/recommend.js';
-import { fetchHealth, fetchDetails } from './lib/api.js';
-import { titleOf, yearOf } from './lib/format.js';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import PromptBar from './components/PromptBar';
+import Results from './components/Results';
+import SettingsDrawer from './components/SettingsDrawer';
+import SavedDrawer from './components/SavedDrawer';
+import { recommend } from './lib/recommend';
+import { fetchHealth, fetchDetails } from './lib/api';
+import { titleOf, yearOf } from './lib/format';
 import {
   loadProfile,
   saveProfile,
@@ -15,27 +15,43 @@ import {
   savedItems,
   blacklistKeys,
   interactionKey,
-} from './lib/storage.js';
+} from './lib/storage';
+import type {
+  Profile,
+  Interactions,
+  RecommendResult,
+  TmdbTitle,
+  MediaType,
+  InteractionStatus,
+} from './lib/types';
 
 // Best-effort region default from the browser locale (e.g. "en-US" → "US").
-function localeRegion() {
+function localeRegion(): string {
   const region = new Intl.Locale(navigator.language || 'en-US').region;
   return region || 'US';
 }
 
+interface ApplyStatusArgs {
+  id: number;
+  mediaType: MediaType;
+  genreIds?: number[];
+  title?: string | null;
+  status: InteractionStatus;
+}
+
 export default function App() {
-  const [profile, setProfile] = useState(() => {
+  const [profile, setProfile] = useState<Profile>(() => {
     const p = loadProfile();
     // Only override the default region on a brand-new profile.
     if (!localStorage.getItem('couchworthy:profile')) p.region = localeRegion();
     return p;
   });
-  const [interactions, setInteractions] = useState(() => loadInteractions());
+  const [interactions, setInteractions] = useState<Interactions>(() => loadInteractions());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<RecommendResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [tmdbConfigured, setTmdbConfigured] = useState(true);
 
   // Persist profile changes.
@@ -52,7 +68,7 @@ export default function App() {
 
   const noServices = profile.subscriptions.length === 0;
 
-  const runSearch = async (prompt) => {
+  const runSearch = async (prompt: string) => {
     if (noServices) {
       setSettingsOpen(true);
       return;
@@ -63,7 +79,7 @@ export default function App() {
       const res = await recommend({ prompt, profile, interactions });
       setResult(res);
     } catch (e) {
-      setError(e.message);
+      setError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -72,12 +88,10 @@ export default function App() {
   // Core status writer, shared by result cards and the Saved drawer. Takes a
   // normalized shape so it works whether the trigger is a live result item or a
   // stored watchlist record.
-  const applyStatus = async ({ id, mediaType, genreIds, title, status }) => {
+  const applyStatus = async ({ id, mediaType, genreIds, title, status }: ApplyStatusArgs) => {
     // Snapshot what we already have in hand (genre_ids + title) so the future
     // insights dashboard has data without re-fetching. Optimistic + synchronous.
-    setInteractions(
-      saveInteraction({ titleId: id, mediaType, status, genreIds: genreIds || [], title }),
-    );
+    setInteractions(saveInteraction({ titleId: id, mediaType, status, genreIds: genreIds || [], title }));
 
     // Drop it from the current results view (watched / not-interested blacklist).
     setResult((prev) =>
@@ -109,7 +123,7 @@ export default function App() {
     }
   };
 
-  const markStatus = (item, status) =>
+  const markStatus = (item: TmdbTitle, status: InteractionStatus) =>
     applyStatus({
       id: item.id,
       mediaType: result?.mediaType || 'movie',
@@ -120,7 +134,7 @@ export default function App() {
 
   // "Save for later" toggle — watchlist status doesn't blacklist, so the card
   // stays in view; the button just reflects saved/unsaved.
-  const toggleSave = (item) => {
+  const toggleSave = (item: TmdbTitle) => {
     const mediaType = result?.mediaType || 'movie';
     const alreadySaved = interactions[interactionKey(mediaType, item.id)]?.status === 'watchlist';
     if (alreadySaved) {
@@ -262,8 +276,13 @@ export default function App() {
   );
 }
 
-function Banner({ tone, children }) {
-  const tones = {
+interface BannerProps {
+  tone: 'warn' | 'info' | 'error';
+  children: ReactNode;
+}
+
+function Banner({ tone, children }: BannerProps) {
+  const tones: Record<BannerProps['tone'], string> = {
     warn: 'border-couch-accent/40 bg-couch-accent/10 text-couch-accent',
     info: 'border-couch-accent2/40 bg-couch-accent2/10 text-slate-200',
     error: 'border-red-500/40 bg-red-500/10 text-red-300',

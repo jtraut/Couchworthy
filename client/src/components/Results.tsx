@@ -1,9 +1,19 @@
-import ResultCard from './ResultCard.jsx';
+import ResultCard from './ResultCard';
+import type { RecommendResult, TmdbTitle } from '../lib/types';
+
+interface ResultsProps {
+  result: RecommendResult | null;
+  showRentBuy?: boolean;
+  onSeen: (item: TmdbTitle) => void;
+  onNotInterested: (item: TmdbTitle) => void;
+  onSave: (item: TmdbTitle) => void;
+  savedIds?: Set<number>;
+}
 
 // Top 3 hero row + a Bonus ~10 grid. Anti-scroll by design (spec §6).
-export default function Results({ result, showRentBuy, onSeen, onNotInterested, onSave, savedIds }) {
+export default function Results({ result, showRentBuy, onSeen, onNotInterested, onSave, savedIds }: ResultsProps) {
   if (!result) return null;
-  const { top, bonus, availability, blurbs = {} } = result;
+  const { top, bonus, availability, blurbs } = result;
 
   if (!top.length && !bonus.length) {
     return (

@@ -1,11 +1,12 @@
-import { GENRE_NAME_TO_ID } from './genres.js';
+import { GENRE_NAME_TO_ID } from './genres';
+import type { ParsedQuery, Era } from './types';
 
-// Deterministic, keyword-based prompt → filters. Phase 1 deliberately avoids the
-// LLM (that's Phase 2) so the app is useful with zero API keys. This maps mood
-// words to TMDB genres, parses runtime phrases, and picks up era hints.
+// Deterministic, keyword-based prompt → filters. Phase 1 fallback used whenever
+// there's no LLM key (or the LLM call fails). Maps mood words to TMDB genres,
+// parses runtime phrases, and picks up era hints.
 
 // Casual mood words → TMDB genre ids. Kept small and legible on purpose.
-const MOOD_TO_GENRE = {
+const MOOD_TO_GENRE: Record<string, number> = {
   funny: 35,
   comedy: 35,
   comedies: 35,
@@ -46,8 +47,14 @@ const MOOD_TO_GENRE = {
   musical: 10402,
 };
 
+interface Negation {
+  re: RegExp;
+  note?: string;
+  excludeGenre?: number;
+}
+
 // Phrases that signal the user wants to EXCLUDE a genre / tone.
-const NEGATIONS = [
+const NEGATIONS: Negation[] = [
   { re: /\bnot\s+(too\s+)?(dumb|stupid|silly|cheesy)\b/i, note: 'smart' },
   { re: /\bnothing\s+scary\b/i, excludeGenre: 27 },
   { re: /\bno\s+horror\b/i, excludeGenre: 27 },
@@ -55,7 +62,7 @@ const NEGATIONS = [
   { re: /\bnothing\s+heavy\b/i, excludeGenre: 18 },
 ];
 
-function parseRuntime(text) {
+function parseRuntime(text: string): number | null {
   // "under 2 hours", "less than 90 min", "under 90 minutes", "sub-2hr"
   const hourMatch = text.match(/(?:under|less than|below|sub[-\s]?|<)\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b/i);
   if (hourMatch) return Math.round(parseFloat(hourMatch[1]) * 60);
@@ -67,11 +74,11 @@ function parseRuntime(text) {
   return null;
 }
 
-function parseEra(text) {
+function parseEra(text: string): Era | null {
   // "90s", "1990s", "from the 80s", "recent", "new", "classic", "old"
   const decade = text.match(/\b(?:19|20)?(\d0)s\b/);
   if (decade) {
-    let d = parseInt(decade[1], 10); // e.g. "90" -> 90
+    const d = parseInt(decade[1], 10); // e.g. "90" -> 90
     const century = d >= 30 && d <= 99 ? 1900 : 2000; // rough: 30s–90s => 1900s
     const start = century + d;
     return { gte: `${start}-01-01`, lte: `${start + 9}-12-31` };
@@ -86,18 +93,13 @@ function parseEra(text) {
   return null;
 }
 
-/**
- * @param {string} raw  the user's free-text prompt
- * @returns {{ genres:number[], excludeGenres:number[], maxRuntime:number|null,
- *   era:{gte?:string,lte?:string}|null, notes:string[], text:string }}
- */
-export function parsePrompt(raw) {
+export function parsePrompt(raw: string): ParsedQuery {
   const text = (raw || '').trim();
   const lower = text.toLowerCase();
 
-  const genres = new Set();
-  const excludeGenres = new Set();
-  const notes = [];
+  const genres = new Set<number>();
+  const excludeGenres = new Set<number>();
+  const notes: string[] = [];
 
   // Direct genre names ("comedy", "thriller"…) and mood words.
   for (const [word, id] of Object.entries({ ...GENRE_NAME_TO_ID, ...MOOD_TO_GENRE })) {

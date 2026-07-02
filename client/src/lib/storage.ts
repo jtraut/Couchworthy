@@ -2,10 +2,18 @@
 // this module is the single choke point so migrating to a backend later means
 // swapping only this file. Shapes mirror the data model in Couchworthy-spec.md §5.
 
+import type {
+  Profile,
+  Interaction,
+  Interactions,
+  InteractionStatus,
+  MediaType,
+} from './types';
+
 const PROFILE_KEY = 'couchworthy:profile';
 const INTERACTIONS_KEY = 'couchworthy:interactions';
 
-const DEFAULT_PROFILE = {
+const DEFAULT_PROFILE: Profile = {
   region: 'US',
   subscriptions: [], // TMDB provider IDs
   settings: {
@@ -16,7 +24,7 @@ const DEFAULT_PROFILE = {
   // Bring-your-own LLM key (Phase 2). Stored client-side only; blank = use the
   // deterministic keyword parser and skip "why this fits" blurbs.
   llm: {
-    provider: 'anthropic', // 'anthropic' | 'openai'
+    provider: 'anthropic',
     apiKey: '',
     model: '', // blank → provider default (server picks)
   },
@@ -28,7 +36,7 @@ const DEFAULT_PROFILE = {
   },
 };
 
-function read(key, fallback) {
+function read(key: string, fallback: unknown): any {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
@@ -37,7 +45,7 @@ function read(key, fallback) {
   }
 }
 
-function write(key, value) {
+function write(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -47,7 +55,7 @@ function write(key, value) {
 
 // ---- Profile --------------------------------------------------------------
 
-export function loadProfile() {
+export function loadProfile(): Profile {
   const stored = read(PROFILE_KEY, null);
   if (!stored) return structuredClone(DEFAULT_PROFILE);
   // Merge so new default fields appear for existing users.
@@ -60,7 +68,7 @@ export function loadProfile() {
   };
 }
 
-export function saveProfile(profile) {
+export function saveProfile(profile: Profile): Profile {
   write(PROFILE_KEY, profile);
   return profile;
 }
@@ -69,10 +77,23 @@ export function saveProfile(profile) {
 // Keyed by `${mediaType}:${titleId}` so a movie and a TV show with the same id
 // don't collide.
 
-const interactionKey = (mediaType, titleId) => `${mediaType}:${titleId}`;
+const interactionKey = (mediaType: MediaType, titleId: number): string => `${mediaType}:${titleId}`;
 
-export function loadInteractions() {
+export function loadInteractions(): Interactions {
   return read(INTERACTIONS_KEY, {});
+}
+
+export interface SaveInteractionArgs {
+  titleId: number;
+  mediaType: MediaType;
+  status?: InteractionStatus;
+  rating?: number | null;
+  source?: string;
+  genreIds?: number[];
+  runtime?: number | null;
+  title?: string | null;
+  posterPath?: string | null;
+  year?: string | null;
 }
 
 // Merges into any existing record so a follow-up call (e.g. saving runtime once
@@ -91,26 +112,25 @@ export function saveInteraction({
   title,
   posterPath,
   year,
-}) {
+}: SaveInteractionArgs): Interactions {
   const all = loadInteractions();
   const key = interactionKey(mediaType, titleId);
-  const prev = all[key] || {};
+  const prev: Partial<Interaction> = all[key] || {};
 
-  const next = {
+  const next: Interaction = {
     ...prev,
     titleId,
     mediaType,
-    status: status ?? prev.status,
+    status: (status ?? prev.status) as InteractionStatus,
     source: source ?? prev.source ?? 'recommended',
     updatedAt: new Date().toISOString(),
+    rating: prev.rating ?? null,
+    ratedAt: prev.ratedAt ?? null,
   };
 
   if (rating !== undefined) {
     next.rating = rating;
     next.ratedAt = rating != null ? new Date().toISOString() : (prev.ratedAt ?? null);
-  } else {
-    next.rating = prev.rating ?? null;
-    next.ratedAt = prev.ratedAt ?? null;
   }
 
   // Snapshot display + insights metadata; only overwrite when explicitly passed
@@ -126,7 +146,7 @@ export function saveInteraction({
   return all;
 }
 
-export function removeInteraction(mediaType, titleId) {
+export function removeInteraction(mediaType: MediaType, titleId: number): Interactions {
   const all = loadInteractions();
   delete all[interactionKey(mediaType, titleId)];
   write(INTERACTIONS_KEY, all);
@@ -135,15 +155,15 @@ export function removeInteraction(mediaType, titleId) {
 
 // "Save for later" items (watchlist status), newest first. Watchlist does NOT
 // blacklist (spec §5), so these can still resurface in results too.
-export function savedItems(interactions) {
+export function savedItems(interactions: Interactions): Interaction[] {
   return Object.values(interactions)
     .filter((rec) => rec.status === 'watchlist')
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
 // A Set of "mediaType:id" keys that should be hidden from results.
-export function blacklistKeys(interactions, includeWatched) {
-  const keys = new Set();
+export function blacklistKeys(interactions: Interactions, includeWatched: boolean): Set<string> {
+  const keys = new Set<string>();
   if (includeWatched) return keys;
   for (const [key, rec] of Object.entries(interactions)) {
     if (rec.status === 'watched' || rec.status === 'not_interested') keys.add(key);

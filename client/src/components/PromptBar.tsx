@@ -7,11 +7,16 @@ const EXAMPLES = [
   'scary but nothing too gory',
 ];
 
+interface PromptBarProps {
+  onSubmit: (text: string) => void;
+  loading: boolean;
+}
+
 // The one prompt box, front and center (spec §6).
-export default function PromptBar({ onSubmit, loading }) {
+export default function PromptBar({ onSubmit, loading }: PromptBarProps) {
   const [value, setValue] = useState('');
 
-  const submit = (text) => {
+  const submit = (text?: string) => {
     const t = (text ?? value).trim();
     onSubmit(t);
   };

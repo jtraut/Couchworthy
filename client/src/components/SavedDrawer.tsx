@@ -1,13 +1,22 @@
-import { posterUrl } from '../lib/format.js';
-import { MOVIE_GENRES } from '../lib/genres.js';
+import { posterUrl } from '../lib/format';
+import { MOVIE_GENRES } from '../lib/genres';
+import type { Interaction } from '../lib/types';
+
+interface SavedDrawerProps {
+  open: boolean;
+  items: Interaction[];
+  onClose: () => void;
+  onRemove: (rec: Interaction) => void;
+  onSeen: (rec: Interaction) => void;
+}
 
 // "Save for later" list, browsable from the header. Renders from the snapshot
 // stored on each watchlist record (title/poster/year/genres) so it works with
 // no extra fetches.
-export default function SavedDrawer({ open, items, onClose, onRemove, onSeen }) {
+export default function SavedDrawer({ open, items, onClose, onRemove, onSeen }: SavedDrawerProps) {
   if (!open) return null;
 
-  const genreText = (rec) =>
+  const genreText = (rec: Interaction) =>
     (rec.genreIds || [])
       .map((id) => MOVIE_GENRES[id])
       .filter(Boolean)
@@ -20,8 +29,7 @@ export default function SavedDrawer({ open, items, onClose, onRemove, onSeen }) 
       <aside className="relative z-50 flex h-full w-full max-w-md flex-col overflow-y-auto bg-couch-surface p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">
-            Saved for later{' '}
-            <span className="text-sm font-normal text-slate-500">({items.length})</span>
+            Saved for later <span className="text-sm font-normal text-slate-500">({items.length})</span>
           </h2>
           <button onClick={onClose} className="rounded-md px-2 py-1 text-slate-400 hover:bg-couch-card">
             ✕
